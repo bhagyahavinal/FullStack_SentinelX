@@ -3,7 +3,7 @@ import express from "express";
 import dotenv from "dotenv";
 import cors from "cors";
 import mongoose from "mongoose";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import connectDB from "./config/db.js";
 
 import incidentRoutes from "./routes/incidentRoutes.js";
@@ -11,8 +11,10 @@ import authRoutes from "./routes/authRoutes.js";
 import adminRoutes from "./routes/adminRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
 import { createRateLimit } from "./middleware/rateLimit.js";
+import { verifySmtpConnection } from "./services/emailService.js";
 
-dotenv.config();
+// Backend and Vite both read the single project-root environment file.
+dotenv.config({ path: fileURLToPath(new URL("../.env", import.meta.url)) });
 
 const app = express();
 
@@ -50,14 +52,14 @@ app.use(express.urlencoded({ extended: true, limit: "1mb" }));
 app.get("/", (_req, res) => {
   res.status(200).json({
     success: true,
-    message: "Welcome to CyberTrace AI API",
+    message: "Welcome to SentinelX API",
   });
 });
 
 app.get("/api", (_req, res) => {
   res.status(200).json({
     success: true,
-    message: "CyberTrace AI API is working!",
+    message: "SentinelX API is working!",
   });
 });
 
@@ -74,7 +76,7 @@ app.get("/api/health", (_req, res) => {
 app.get("/api/test", (_req, res) => {
   res.json({
     success: true,
-    message: "CyberTrace AI API is working.",
+    message: "SentinelX API is working.",
   });
 });
 
@@ -138,13 +140,24 @@ const startServer = async () => {
 
     app.listen(PORT, () => {
       console.log("-----------------------------------");
-      console.log("CyberTrace AI Backend Started");
+      console.log("SentinelX Backend Started");
       console.log(`Server: http://localhost:${PORT}`);
       console.log(`API: http://localhost:${PORT}/api`);
       console.log(`Auth: http://localhost:${PORT}/api/auth`);
       console.log(`Incidents: http://localhost:${PORT}/api/incidents`);
       console.log("MongoDB: Connected Successfully");
       console.log("-----------------------------------");
+
+      // Verify SMTP after the API is listening. This does not send an email;
+      // it only checks server connectivity and authentication.
+      console.log("SMTP: Checking Gmail configuration...");
+      void verifySmtpConnection()
+        .then((result) => {
+          console.log(`SMTP: ${result.success ? "READY" : "NOT READY"} - ${result.message}`);
+        })
+        .catch((error) => {
+          console.error(`SMTP: NOT READY - ${error.message}`);
+        });
     });
   } catch (error) {
     console.error("Server startup failed:", error);

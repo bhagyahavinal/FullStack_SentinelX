@@ -11,13 +11,14 @@ import {
 } from "../middleware/evidenceUpload.js";
 import { createRateLimit } from "../middleware/rateLimit.js";
 import path from "node:path";
+import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import {
   createAcknowledgement,
   getAcknowledgementPath
 } from "../services/pdfService.js";
 import { queueAcknowledgementEmail, sendIncidentConfirmationEmail, sendStatusUpdateEmail } from "../services/emailService.js";
-import { assessIncident } from "../services/geminiService.js";
+import { assessIncident, askCyberSafetyAssistant } from "../services/geminiService.js";
 
 const router = express.Router();
 
@@ -33,21 +34,41 @@ const incidentSubmissionRateLimit = createRateLimit({
   max: 10,
   message: "Incident submission limit reached. Try again later."
 });
+const assistantRateLimit = createRateLimit({
+  windowMs: 60_000,
+  max: 20,
+  message: "AI assistance limit reached. Try again later."
+});
 
 const statuses = [
-  "Pending",
+  "Submitted",
+  "Pending Review",
   "Under Investigation",
+  "Additional Information Required",
+  "Escalated",
   "Resolved",
-  "Closed"
+  "Closed",
+  "Rejected",
+  "Pending",
+  "Under Review",
+  "Evidence Required"
 ];
 
 const types = [
+  "Online Financial Fraud",
   "UPI Fraud",
+  "Account Hacking",
+  "Cyberstalking",
+  "Investment Scams",
+  "Job Scams",
+  "Malware",
   "Banking Fraud",
   "Phishing",
   "Identity Theft",
   "Online Shopping Scam",
+  "Online Shopping Fraud",
   "Social Media Fraud",
+  "Social Media Harassment",
   "Cyber Harassment",
   "Other"
 ];
@@ -83,6 +104,34 @@ const publicIncident = (incident, { includeInternal = false } = {}) => {
 
   return value;
 };
+
+// ======================================================
+// USER: CYBER-SAFETY AI ASSISTANCE
+// ======================================================
+router.post("/assistant", protect, assistantRateLimit, async (req, res) => {
+  const question = String(req.body?.question || "").trim();
+  if (question.length < 3 || question.length > 3000) {
+    return res.status(400).json({
+      success: false,
+      message: "Enter a question containing 3–3000 characters."
+    });
+  }
+
+  try {
+    const result = await askCyberSafetyAssistant(question);
+    return res.json({
+      success: true,
+      answer: result.answer,
+      model: result.model,
+      disclaimer: "AI-generated guidance is advisory and may require human or official review."
+    });
+  } catch (error) {
+    return res.status(error.status || 502).json({
+      success: false,
+      message: error.message || "AI assistance is unavailable right now."
+    });
+  }
+});
 
 // ======================================================
 // USER: SUBMIT NEW INCIDENT
@@ -151,7 +200,7 @@ router.post("/", protect, incidentSubmissionRateLimit, async (req, res) => {
       },
       investigationHistory: [
         {
-          status: "Pending",
+          status: "Submitted",
           changedBy: req.user._id,
           note: "Incident submitted."
         }
@@ -164,13 +213,15 @@ router.post("/", protect, incidentSubmissionRateLimit, async (req, res) => {
       try {
         const assessment = await assessIncident(incident);
         incident.aiAssessment = assessment;
-        incident.severity = assessment.risk;
+        incident.severity = assessment.risk === "Critical" ? "Critical" : assessment.risk || "Unassessed";
+        incident.aiAnalysisStatus = "complete";
         incident.aiInvestigations.push({ ...assessment, version: 1, requestedBy: req.user._id, createdAt: assessment.assessedAt || new Date() });
         await incident.save();
         aiAnalysisStatus = "complete";
       } catch (aiError) {
         aiAnalysisStatus = "failed";
         aiAnalysisMessage = aiError.message || "Initial AI analysis was unavailable.";
+        incident.aiAnalysisStatus = "failed";
         await incident.save().catch((saveError) => console.error("Could not save AI analysis status:", saveError.message));
       }
     }
@@ -192,11 +243,15 @@ router.post("/", protect, incidentSubmissionRateLimit, async (req, res) => {
       await incident.save();
 
       if (incident.acknowledgementEmail.consented) {
-        incident.submissionEmailStatus = "queued";
-        void queueAcknowledgementEmail(
+        // Complete the acknowledgement send before responding so the client
+        // receives the final status instead of an optimistic "queued" state.
+        const acknowledgementEmailStatus = await queueAcknowledgementEmail(
           incident,
           acknowledgement.path
-        ).catch((emailError) => console.error("Acknowledgement email task failed:", emailError.message));
+        );
+        incident.acknowledgementEmail.status = acknowledgementEmailStatus;
+        incident.submissionEmailStatus = acknowledgementEmailStatus;
+        await incident.save();
       }
     } catch (pdfError) {
       console.error(
@@ -215,9 +270,6 @@ router.post("/", protect, incidentSubmissionRateLimit, async (req, res) => {
     if (!incident.acknowledgementEmail.consented || !acknowledgement) {
       incident.submissionEmailStatus = await sendIncidentConfirmationEmail(incident);
       await incident.save().catch((emailError) => console.error("Could not save submission email status:", emailError.message));
-    } else {
-      incident.submissionEmailStatus = "queued";
-      await incident.save().catch((emailError) => console.error("Could not save acknowledgement queue status:", emailError.message));
     }
 
     return res.status(201).json({
@@ -330,24 +382,32 @@ router.get("/my/summary", protect, async (req, res) => {
   const stats = {
     total: 0,
     pending: 0,
+    underReview: 0,
     investigating: 0,
+    evidenceRequired: 0,
+    escalated: 0,
     resolved: 0,
-    closed: 0
+    closed: 0,
+    rejected: 0
   };
 
   for (const row of counts) {
     stats.total += row.count;
 
-    if (row._id === "Pending") {
-      stats.pending = row.count;
+    if (["Submitted", "Pending", "Pending Review", "Under Review"].includes(row._id)) {
+      stats.pending += row.count;
     }
 
+    if (["Pending Review", "Under Review"].includes(row._id)) stats.underReview += row.count;
     if (row._id === "Under Investigation") {
       stats.investigating = row.count;
     }
 
+    if (["Additional Information Required", "Evidence Required"].includes(row._id)) stats.evidenceRequired += row.count;
+    if (row._id === "Escalated") stats.escalated = row.count;
     if (row._id === "Resolved") stats.resolved = row.count;
     if (row._id === "Closed") stats.closed = row.count;
+    if (row._id === "Rejected") stats.rejected = row.count;
   }
 
   return res.json({
@@ -377,7 +437,7 @@ router.get("/", protect, adminOnly, async (req, res) => {
   }
 
   if (
-    ["Unassessed", "Low", "Medium", "High"].includes(
+    ["Unassessed", "Low", "Medium", "High", "Critical"].includes(
       req.query.severity
     )
   ) {
@@ -702,14 +762,13 @@ router.get(
         );
       }
 
-      return res.sendFile(filePath, {
-        headers: {
-          "Content-Type": "application/pdf",
-          "Content-Disposition":
-            `attachment; filename="CyberTrace-${incident.caseId}-v${record.version}.pdf"`,
-          "X-Content-Type-Options": "nosniff"
-        }
-      });
+      const pdf = await readFile(filePath);
+      return res.status(200).set({
+        "Content-Type": "application/pdf",
+        "Content-Disposition":
+          `attachment; filename="SentinelX-${incident.caseId}-v${record.version}.pdf"`,
+        "X-Content-Type-Options": "nosniff"
+      }).send(pdf);
 
     } catch (pdfError) {
       console.error(
@@ -829,7 +888,7 @@ router.patch(
         } catch (notificationError) {
           console.error("Status notification creation failed:", notificationError.message);
         }
-        emailStatus = await sendStatusUpdateEmail(incident);
+        emailStatus = await sendStatusUpdateEmail(incident, note, previousStatus);
       }
 
       return res.json({

@@ -41,8 +41,8 @@ router.post("/login", async (req, res) => {
     const validPassword = user && user.authProvider !== "google" && user.password && await bcrypt.compare(password, user.password);
     if (!validPassword) return res.status(401).json({ success: false, message: "Invalid email or password." });
     if (user.isActive === false) return res.status(403).json({ success: false, message: "This account has been deactivated." });
-    const token = jwt.sign({ userId: user._id }, process.env.JWT_SECRET, { expiresIn: "1d", issuer: "cybertrace-ai", audience: "cybertrace-client" });
-    res.cookie("cybertrace_session", token, cookieOptions());
+    const token = jwt.sign({ userId: user._id }, process.env.JWT_SECRET, { expiresIn: "1d", issuer: "sentinelx", audience: "sentinelx-client" });
+    res.cookie("sentinelx_session", token, cookieOptions());
     return res.json({ success: true, user: publicUser(user) });
   } catch (error) {
     console.error("Login failed:", error.message);
@@ -65,19 +65,31 @@ router.post("/firebase", async (req, res) => {
     }
     if (user.role !== "user") return res.status(403).json({ success: false, message: "Google authentication is only available for standard user accounts." });
     if (user.isActive === false) return res.status(403).json({ success: false, message: "This account has been deactivated." });
-    const token = jwt.sign({ userId: user._id }, process.env.JWT_SECRET, { expiresIn: "1d", issuer: "cybertrace-ai", audience: "cybertrace-client" });
-    res.cookie("cybertrace_session", token, cookieOptions());
+    const token = jwt.sign({ userId: user._id }, process.env.JWT_SECRET, { expiresIn: "1d", issuer: "sentinelx", audience: "sentinelx-client" });
+    res.cookie("sentinelx_session", token, cookieOptions());
     return res.json({ success: true, user: publicUser(user) });
   } catch (error) {
     if (error.status) return res.status(error.status).json({ success: false, message: error.message });
     if (error?.code === 11000) return res.status(409).json({ success: false, message: "This Google account is already registered. Please sign in again." });
-    return res.status(401).json({ success: false, message: "Google authentication could not be verified." });
+    const code = String(error?.code || "auth/unknown").slice(0, 80);
+    console.warn(`Firebase token verification failed (${code}).`);
+    const message = code === "auth/id-token-expired"
+      ? "Your Google sign-in token expired. Try Google Sign-In again."
+      : code === "auth/id-token-revoked"
+        ? "Your Google sign-in session was revoked. Sign out of Google and try again."
+        : ["auth/argument-error", "auth/invalid-id-token"].includes(code)
+          ? "Google returned an invalid token. Check that the website and server use the same Firebase project, then retry."
+          : ["auth/insufficient-permission", "app/invalid-credential", "auth/invalid-credential"].includes(code)
+            ? "The Firebase service account cannot verify this sign-in. Check its project and Authentication permissions."
+            : "Google authentication could not be verified. Try again or use email and password.";
+    return res.status(401).json({ success: false, message: `${message} (${code})`, code });
   }
 });
 
 router.post("/logout", (_req, res) => {
   const clearOptions = cookieOptions();
   delete clearOptions.maxAge;
+  res.clearCookie("sentinelx_session", clearOptions);
   res.clearCookie("cybertrace_session", clearOptions);
   return res.json({ success: true });
 });

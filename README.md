@@ -1,6 +1,6 @@
-# CyberTrace AI
+# SentinelX
 
-CyberTrace AI is a React and Express application for documenting digital fraud incidents, managing investigations, and providing preliminary AI supported triage. User accounts can submit reports, attach evidence, and follow case updates. Administrators can review all cases, add investigation notes, assign cases, update statuses, manage user accounts, review evidence, and run cached Gemini assessments.
+SentinelX is a React and Express application for documenting digital fraud incidents, managing investigations, and providing preliminary AI supported triage. User accounts can submit reports, attach evidence, and follow case updates. Administrators can review all cases, add investigation notes, assign cases, update statuses, manage user accounts, review evidence, and run cached Gemini assessments.
 
 AI assessments are advisory. They are not proof of a crime, a legal determination, or a substitute for an official investigation.
 
@@ -29,9 +29,9 @@ The server uses the official `@google/genai` package. Gemini receives only a tri
    cd ../frontend && npm ci
    ```
 
-2. Copy `backend/.env.example` to `backend/.env` and set `MONGODB_URI` and a long random `JWT_SECRET`. Add `GEMINI_API_KEY` to enable AI assessments. Keep real secrets out of Git.
+2. Copy the project-root `.env.example` to project-root `.env`. Set `MONGODB_URI` and a long random `JWT_SECRET`. Add `GEMINI_API_KEY` to enable AI assessments. Keep real secrets out of Git.
 
-3. Copy `frontend/.env.example` to `frontend/.env.local`. The default `VITE_API_URL=/api` uses the Vite development proxy to reach the local backend.
+3. Frontend and backend read the same project-root `.env`. Vite exposes only variables prefixed with `VITE_`; backend secrets remain server-side. The default `VITE_API_URL=/api` uses the Vite proxy to reach the local backend.
 
 4. Start the API and client in separate terminals:
 
@@ -54,15 +54,16 @@ The server uses the official `@google/genai` package. Gemini receives only a tri
 
 | Name | Purpose |
 | --- | --- |
-| `MONGODB_URI` | MongoDB connection string. `MONGO_URI` remains a legacy fallback for existing local configuration. |
+| `MONGODB_URI` | MongoDB connection string. |
 | `JWT_SECRET` | Private signing key for one day access tokens. Use a long random value. |
 | `GEMINI_API_KEY` | Optional Gemini API key, used only by the backend. |
-| `GEMINI_MODEL` | Optional model name; defaults to `gemini-3.8-flash`. |
+| `GEMINI_MODEL` | Optional model name; defaults to `gemini-3.5-flash-lite`. |
 | `PORT` | API port; defaults to `5000`. |
 | `CLIENT_URL` | Allowed client origin(s), comma separated. Local default is `http://localhost:5173`. |
-| `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Seed command inputs. These are not required by the API server. |
+| `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Seed command inputs. Set only while running the one-time seed command; not required by the API server. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Optional outbound SMTP for registration, incident confirmation, status updates and consented acknowledgement PDF delivery. |
-| `FIREBASE_SERVICE_ACCOUNT_JSON` | Optional Firebase Admin service account JSON string. Keep it only in the backend secret store; never put it in Vite variables. |
+| `EMAIL_USER`, `EMAIL_PASS`, `EMAIL_FROM` | Preferred Gmail service authentication. `EMAIL_PASS` is a Gmail App Password, with optional copied spaces removed automatically. |
+| `FIREBASE_SERVICE_ACCOUNT_JSON` or `GOOGLE_APPLICATION_CREDENTIALS` | Optional Firebase Admin service-account JSON string, or path to a private local key file (relative to the project root). Keep the key file ignored by Git and never put either value in Vite variables. |
 
 ### Frontend
 
@@ -75,13 +76,13 @@ The JWT is stored in an `HttpOnly`, `SameSite` cookie and is never returned to f
 
 ## Optional Google sign-in
 
-Create a Firebase project, enable Google as an Authentication provider, register the web client, and add the frontend domain to Authorized domains. Put the Firebase web config values in `frontend/.env.local` (or Vercel environment settings). In the backend environment, set `FIREBASE_SERVICE_ACCOUNT_JSON` to the Firebase Admin service-account JSON as one JSON string. Google-authenticated accounts are always standard users. Existing email accounts are not auto-linked; users must authenticate with the existing method. If either side is unconfigured, the normal email/password flow remains available.
+Create a Firebase project, enable Google as an Authentication provider, register the web client, and add the frontend domain to Authorized domains. Put the Firebase web config values (`VITE_FIREBASE_*`) in the project-root `.env` (or Vercel environment settings). For local backend development, use `GOOGLE_APPLICATION_CREDENTIALS=backend/firebase-service-account.json` or `FIREBASE_SERVICE_ACCOUNT_JSON` in the root `.env`; store the private key in an ignored file or backend secret store, never Vite variables. Google-authenticated accounts are always standard users. Existing email accounts are not auto-linked; users must authenticate with the existing method. If either side is unconfigured, the normal email/password flow remains available.
 
 ## Complaint acknowledgement PDFs and email
 
 After MongoDB stores a complaint, the backend creates an informational PDF under the private `backend/uploads/.reports` directory on the existing evidence volume. It includes the reference, submitted details, masked contact fields, evidence filenames, status, Indian reporting resources, and a clear non-government-document disclaimer. Users download it from the submission confirmation or My Complaints; authorized admins can access it from case details. After an AI assessment, an administrator can create and download a versioned updated PDF. Reports contain no internal administrator notes. Mount persistent private storage for `backend/uploads` in production.
 
-SMTP is optional. Configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, and `SMTP_FROM` on the backend. When SMTP is configured, account registration sends a confirmation, incident submission sends a receipt, investigation changes send an update, and consented users receive the acknowledgement PDF as an attachment. API responses distinguish mail-server acceptance, unavailable SMTP, and failed sending; SMTP acceptance does not guarantee inbox delivery. Email failures do not undo stored account or case changes. SMTP sending is best effort within the running API process; use a durable queue before relying on delivery guarantees at high volume. Password reset emails and password reset routes are not currently implemented.
+SMTP is optional. Configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, and `SMTP_FROM` in the project-root `.env`. `SMTP_USER` and `SMTP_FROM` must be the same Gmail mailbox unless the From address is a configured Gmail alias. For Gmail, use `smtp.gmail.com`, port `587`, `SMTP_SECURE=false`, and a 16-character Google App Password (not the normal Gmail password); spaces copied from Google are removed automatically. Google requires 2-Step Verification before an App Password can be created. In Administrator Settings, **Verify email connection** tests server access and authentication without sending a message. After it passes, submit a test report to an inbox you control to verify delivery. Emails are generated when: a user registers (registration email); a user submits an incident without requesting the acknowledgement PDF by email (incident confirmation); a user consents to the acknowledgement PDF email (PDF attachment); an administrator changes a case status (status update); or an administrator adds an investigation note (investigation update). API responses distinguish mail-server acceptance, unavailable SMTP, and failed sending; SMTP acceptance does not guarantee inbox delivery. Email failures do not undo stored account or case changes. SMTP sending is best effort within the running API process; use a durable queue before relying on delivery guarantees at high volume. Password reset emails and password reset routes are not currently implemented.
 
 Administrator case status changes and investigation notes are recorded in the `AuditLog` collection with the administrator reference, previous/new values where applicable, case reference, and timestamp. Case status history remains on the incident for the user timeline.
 
@@ -119,7 +120,7 @@ The evidence disk requires a Render plan that supports persistent disks. Store g
 
 ### Frontend on Vercel
 
-Create a Vercel project with the `frontend` directory as the root, build command `npm run build`, and output directory `dist`. Set `VITE_API_URL=/api`. `frontend/vercel.json` proxies API requests through the same Vercel origin to `https://cybertrace-ai-api.onrender.com`; change that rewrite if you rename the Render service. The same-origin proxy keeps the secure session cookie first-party. The final rewrite sends client routes to the SPA entry point.
+Create a Vercel project with the `frontend` directory as the root, build command `npm run build`, and output directory `dist`. Set `VITE_API_URL=/api`. `frontend/vercel.json` proxies API requests through the same Vercel origin to `https://sentinelx-api.onrender.com`; change that rewrite if you rename the Render service. The same-origin proxy keeps the secure session cookie first-party. The final rewrite sends client routes to the SPA entry point.
 
 ### MongoDB Atlas
 

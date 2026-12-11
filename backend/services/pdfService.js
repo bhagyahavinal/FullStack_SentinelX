@@ -29,18 +29,18 @@ export async function createAcknowledgement(incident, { version = 1, includeAi =
   await mkdir(reportDir, { recursive: true });
   const storageName = `${randomUUID()}.pdf`;
   const filePath = path.join(reportDir, storageName);
-  const doc = new PDFDocument({ size: "A4", margin: 52, info: { Title: `CyberTrace AI Acknowledgement ${incident.caseId}`, Author: "CyberTrace AI" } });
+  const doc = new PDFDocument({ size: "A4", margin: 52, info: { Title: `SentinelX Acknowledgement ${incident.caseId}`, Author: "SentinelX" } });
   const chunks = [];
   doc.on("data", (chunk) => chunks.push(chunk));
   const completed = new Promise((resolve, reject) => { doc.on("end", resolve); doc.on("error", reject); });
-  doc.fillColor("#10283d").fontSize(22).font("Helvetica-Bold").text("CyberTrace AI", { align: "left" });
+  doc.fillColor("#10283d").fontSize(22).font("Helvetica-Bold").text("SentinelX", { align: "left" });
   doc.fillColor("#39718c").fontSize(10).font("Helvetica").text("CYBERCRIME REPORT ACKNOWLEDGEMENT", { characterSpacing: 1.2 });
   doc.moveDown(1.2).fillColor("#10283d");
   text(doc, "Complaint reference ID", incident.caseId);
   text(doc, "Report version and generated", `Version ${version} · ${new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST`);
   text(doc, "Submission date", new Date(incident.createdAt || Date.now()).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }));
-  text(doc, "Current status", incident.status || "Pending");
-  text(doc, "Status history", incident.investigationHistory?.length ? incident.investigationHistory.map((entry) => `${new Date(entry.changedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} · ${entry.status}${entry.note ? ` — ${entry.note}` : ""}`).join("\n") : "Pending · Incident submitted");
+  text(doc, "Current status", incident.status || "Submitted");
+  text(doc, "Status history", incident.investigationHistory?.length ? incident.investigationHistory.map((entry) => `${new Date(entry.changedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} · ${entry.status}${entry.note ? ` — ${entry.note}` : ""}`).join("\n") : "Submitted · Incident submitted");
   text(doc, "Incident category", incident.incidentType);
   text(doc, "Payment method", incident.paymentMethod || "Not provided");
   text(doc, "Transaction reference (masked)", maskReference(incident.transactionId));
@@ -65,7 +65,7 @@ export async function createAcknowledgement(incident, { version = 1, includeAi =
   doc.font("Helvetica").text("National Cyber Crime Reporting Portal: https://cybercrime.gov.in/");
   doc.text("Cybercrime Helpline: 1930");
   doc.moveDown().font("Helvetica-Bold").fillColor("#9a3a35").text("Important disclaimer");
-  doc.font("Helvetica").fillColor("#333333").text("This is a CyberTrace AI-generated informational acknowledgement. It is not an official FIR, police report, or government-issued document.");
+  doc.font("Helvetica").fillColor("#333333").text("This is a SentinelX-generated informational acknowledgement. It is not an official FIR, police report, or government-issued document.");
   doc.moveDown(0.5).fontSize(9).text("Any AI-generated assessment is preliminary assistance only, based on information supplied in the complaint. It is not proof of a crime or an official investigation decision.");
   doc.end();
   await completed;
@@ -76,11 +76,11 @@ export async function createAcknowledgement(incident, { version = 1, includeAi =
 // Admin-only export. Keep this separate from user acknowledgements so the
 // complete report can include complainant details and investigation notes.
 export async function createIncidentExport(incidents) {
-  const doc = new PDFDocument({ size: "A4", margin: 48, info: { Title: "CyberTrace AI Complete Incident Report", Author: "CyberTrace AI" } });
+  const doc = new PDFDocument({ size: "A4", margin: 48, info: { Title: "SentinelX Complete Incident Report", Author: "SentinelX" } });
   const chunks = [];
   doc.on("data", (chunk) => chunks.push(chunk));
   const completed = new Promise((resolve, reject) => { doc.on("end", resolve); doc.on("error", reject); });
-  doc.fillColor("#10283d").font("Helvetica-Bold").fontSize(22).text("CyberTrace AI");
+  doc.fillColor("#10283d").font("Helvetica-Bold").fontSize(22).text("SentinelX");
   doc.fillColor("#39718c").font("Helvetica").fontSize(10).text("COMPLETE INCIDENT REPORT");
   doc.moveDown().fillColor("#333333").fontSize(9).text(`Generated ${new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST · ${incidents.length} incident(s)`);
   for (const incident of incidents) {

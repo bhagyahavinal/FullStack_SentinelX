@@ -1,7 +1,7 @@
 {
   "name": "backend",
   "version": "1.0.0",
-  "description": "CyberTrace AI Backend",
+  "description": "SentinelX AI-Powered Cybercrime Intelligence & Investigation Platform",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

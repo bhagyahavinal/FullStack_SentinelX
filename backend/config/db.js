@@ -13,7 +13,7 @@ const connectDB = async () => {
 
     if (!mongoUri) {
       throw new Error(
-        "MongoDB URI is missing. Check MONGODB_URI or MONGO_URI in backend/.env"
+        "MongoDB URI is missing. Check MONGODB_URI in the project root .env"
       );
     }
 

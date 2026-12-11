@@ -79,17 +79,17 @@ const incidentSchema = new mongoose.Schema(
 
     status: {
       type: String,
-      enum: ["Pending", "Under Investigation", "Resolved", "Closed"],
-      default: "Pending",
+      enum: ["Submitted", "Pending Review", "Under Investigation", "Additional Information Required", "Escalated", "Resolved", "Closed", "Rejected", "Pending", "Under Review", "Evidence Required"],
+      default: "Submitted",
     },
     severity: {
       type: String,
-      enum: ["Unassessed", "Low", "Medium", "High"],
+      enum: ["Unassessed", "Low", "Medium", "High", "Critical"],
       default: "Unassessed",
     },
     investigationHistory: [{
-      previousStatus: { type: String, enum: ["Pending", "Under Investigation", "Resolved", "Closed"] },
-      status: { type: String, enum: ["Pending", "Under Investigation", "Resolved", "Closed"] },
+      previousStatus: { type: String, enum: ["Submitted", "Pending Review", "Under Investigation", "Additional Information Required", "Escalated", "Resolved", "Closed", "Rejected", "Pending", "Under Review", "Evidence Required"] },
+      status: { type: String, enum: ["Submitted", "Pending Review", "Under Investigation", "Additional Information Required", "Escalated", "Resolved", "Closed", "Rejected", "Pending", "Under Review", "Evidence Required"] },
       note: { type: String, default: "" },
       changedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
       changedAt: { type: Date, default: Date.now },
@@ -101,7 +101,7 @@ const incidentSchema = new mongoose.Schema(
     }],
     assignedTo: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     aiAssessment: {
-      risk: { type: String, enum: ["Low", "Medium", "High"] },
+      risk: { type: String, enum: ["Low", "Medium", "High", "Critical", null], default: null },
       classification: String,
       summary: String,
       reasons: [String],
@@ -119,7 +119,7 @@ const incidentSchema = new mongoose.Schema(
     aiInvestigations: [{
       version: { type: Number, required: true },
       classification: String,
-      risk: { type: String, enum: ["Low", "Medium", "High"] },
+      risk: { type: String, enum: ["Low", "Medium", "High", "Critical", null], default: null },
       summary: String,
       suspiciousIndicators: [String],
       evidenceObservations: [String],

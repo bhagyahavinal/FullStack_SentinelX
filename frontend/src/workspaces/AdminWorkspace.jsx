@@ -21,10 +21,14 @@ import {
 } from "../services/api";
 
 const statuses = [
-  "Pending",
+  "Submitted",
+  "Pending Review",
   "Under Investigation",
+  "Additional Information Required",
+  "Escalated",
   "Resolved",
-  "Closed"
+  "Closed",
+  "Rejected"
 ];
 
 const Box = ({ title, children, subtitle }) => (
@@ -61,6 +65,7 @@ export default function AdminWorkspace({ page, session }) {
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState(false);
   const [savingStatus, setSavingStatus] = useState(false);
+  const [statusDrafts, setStatusDrafts] = useState({});
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [searchText, setSearchText] = useState("");
@@ -80,11 +85,12 @@ export default function AdminWorkspace({ page, session }) {
   const [note, setNote] = useState("");
 
   // Case status update form
-  const [selectedStatus, setSelectedStatus] = useState("Pending");
+  const [selectedStatus, setSelectedStatus] = useState("Submitted");
   const [statusNote, setStatusNote] = useState("");
 
   const [message, setMessage] = useState("");
   const [profileName, setProfileName] = useState(session.user.name);
+  const [checkingIntegration, setCheckingIntegration] = useState("");
 
   // =====================================================
   // LOAD ADMIN DATA
@@ -165,6 +171,12 @@ export default function AdminWorkspace({ page, session }) {
     return () => clearTimeout(timer);
   }, [load]);
 
+  useEffect(() => {
+    if (!["dashboard", "incidents"].includes(page)) return undefined;
+    const refreshTimer = setInterval(() => void load(), 30_000);
+    return () => clearInterval(refreshTimer);
+  }, [load, page]);
+
   // =====================================================
   // OPEN CASE DETAILS
   // =====================================================
@@ -179,7 +191,7 @@ export default function AdminWorkspace({ page, session }) {
       const incident = result.incident;
 
       setSelected(incident);
-      setSelectedStatus(incident.status || "Pending");
+      setSelectedStatus(incident.status || "Submitted");
       setStatusNote("");
       setError("");
 
@@ -288,6 +300,11 @@ export default function AdminWorkspace({ page, session }) {
             ? " Email delivery failed; the case status was saved."
             : "";
       setMessage(`${incident.caseId} updated to ${status}.${mailNotice}`);
+      setStatusDrafts((current) => {
+        const next = { ...current };
+        delete next[incident.caseId];
+        return next;
+      });
       await load();
     } catch (err) {
       setError(err.message);
@@ -303,7 +320,7 @@ export default function AdminWorkspace({ page, session }) {
       if (value && value !== "All") params.set(key, value);
     });
     try {
-      await downloadEvidence(`/admin/incidents/export?${params}`, session.token, "CyberTrace-filtered-incidents.pdf");
+      await downloadEvidence(`/admin/incidents/export?${params}`, session.token, "SentinelX-filtered-incidents.pdf");
     } catch (err) {
       setError(err.message);
     }
@@ -498,6 +515,21 @@ export default function AdminWorkspace({ page, session }) {
     }
   };
 
+  const checkIntegration = async (integration) => {
+    const path = integration === "gemini" ? "/admin/settings/gemini/test" : "/admin/settings/smtp/verify";
+    setCheckingIntegration(integration);
+    setError("");
+    setMessage("");
+    try {
+      const result = await apiRequest(path, { method: "POST", token: session.token });
+      setMessage(integration === "gemini" ? `Gemini is working with ${result.model}.` : result.message);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setCheckingIntegration("");
+    }
+  };
+
   // =====================================================
   // ADMIN DASHBOARD
   // =====================================================
@@ -523,7 +555,7 @@ export default function AdminWorkspace({ page, session }) {
             <Button onClick={load} disabled={busy}>
               <RefreshCw size={16} /> Refresh
             </Button>
-            <Button onClick={() => downloadEvidence("/admin/incidents/export", session.token, "CyberTrace-complete-incident-report.pdf").catch((err) => setError(err.message))}>
+            <Button onClick={() => downloadEvidence("/admin/incidents/export", session.token, "SentinelX-complete-incident-report.pdf").catch((err) => setError(err.message))}>
               <Download size={16} /> Download complete report
             </Button>
           </div>
@@ -617,6 +649,9 @@ export default function AdminWorkspace({ page, session }) {
                 No incidents have been submitted.
               </p>
             )}
+            <button className="text-button" onClick={() => navigate("/admin/incidents")}>
+              View all incidents
+            </button>
           </Box>
 
           <Box
@@ -747,12 +782,19 @@ export default function AdminWorkspace({ page, session }) {
                   >
                     <option>All</option>
                     {[
+                      "Online Financial Fraud",
                       "UPI Fraud",
                       "Banking Fraud",
                       "Phishing",
                       "Identity Theft",
+                      "Account Hacking",
+                      "Cyberstalking",
+                      "Investment Scams",
+                      "Job Scams",
+                      "Malware",
                       "Online Shopping Scam",
                       "Social Media Fraud",
+                      "Social Media Harassment",
                       "Cyber Harassment",
                       "Other"
                     ].map((s) => (
@@ -773,7 +815,7 @@ export default function AdminWorkspace({ page, session }) {
                     }
                   >
                     <option>All</option>
-                    {["Unassessed", "Low", "Medium", "High"].map((s) => (
+                    {["Unassessed", "Low", "Medium", "High", "Critical"].map((s) => (
                       <option key={s}>{s}</option>
                     ))}
                   </select>
@@ -846,14 +888,21 @@ export default function AdminWorkspace({ page, session }) {
                         </td>
 
                         <td>
+                          <div className="workspace-actions">
                           <select
                             aria-label={`Update status for ${incident.caseId}`}
-                            value={incident.status}
+                            value={statusDrafts[incident.caseId] ?? incident.status}
                             disabled={savingStatus}
-                            onChange={(event) => updateStatusFromList(incident, event.target.value)}
+                            onChange={(event) => setStatusDrafts((current) => ({ ...current, [incident.caseId]: event.target.value }))}
                           >
                             {statuses.map((status) => <option key={status} value={status}>{status}</option>)}
                           </select>
+                          <button
+                            className="text-button"
+                            disabled={savingStatus || (statusDrafts[incident.caseId] ?? incident.status) === incident.status}
+                            onClick={() => updateStatusFromList(incident, statusDrafts[incident.caseId] ?? incident.status)}
+                          >Update</button>
+                          </div>
                         </td>
 
                         <td>
@@ -1107,7 +1156,7 @@ export default function AdminWorkspace({ page, session }) {
                 Download acknowledgement
               </Button>
 
-              <Button onClick={() => downloadEvidence(`/admin/incidents/export?caseId=${encodeURIComponent(selected.caseId)}`, session.token, `CyberTrace-${selected.caseId}.pdf`).catch((err) => setError(err.message))}>
+              <Button onClick={() => downloadEvidence(`/admin/incidents/export?caseId=${encodeURIComponent(selected.caseId)}`, session.token, `SentinelX-${selected.caseId}.pdf`).catch((err) => setError(err.message))}>
                 <Download size={15} /> Download full incident report
               </Button>
 
@@ -1129,10 +1178,10 @@ export default function AdminWorkspace({ page, session }) {
 
             {selected.aiAssessment && (
               <div
-                className={`assessment-card risk-${selected.aiAssessment.risk?.toLowerCase()}`}
+                className={`assessment-card risk-${selected.aiAssessment.risk?.toLowerCase() || "unknown"}`}
               >
                 <h4>
-                  {selected.aiAssessment.risk} preliminary risk -{" "}
+                  {selected.aiAssessment.risk ? `${selected.aiAssessment.risk} preliminary risk` : "Assessment incomplete"} -{" "}
                   {selected.aiAssessment.classification}
                 </h4>
 
@@ -1720,9 +1769,25 @@ export default function AdminWorkspace({ page, session }) {
           </p>
 
           <p>
+            <b>Email:</b>{" "}
+            {data?.settings?.smtpConfigured
+              ? "SMTP settings are present; verify the connection below."
+              : "Not configured Â· set SMTP settings in the root .env"}
+          </p>
+
+          <p>
             <b>Evidence uploads:</b>{" "}
             PDF, JPG, PNG, plain text · up to 10 MB per file
           </p>
+        </div>
+
+        <div className="settings-integration-actions">
+          <Button type="button" onClick={() => checkIntegration("gemini")} disabled={Boolean(checkingIntegration)}>
+            {checkingIntegration === "gemini" ? "Testing Gemini…" : "Test Gemini API"}
+          </Button>
+          <Button type="button" onClick={() => checkIntegration("smtp")} disabled={Boolean(checkingIntegration)}>
+            {checkingIntegration === "smtp" ? "Verifying SMTP…" : "Verify email connection"}
+          </Button>
         </div>
 
         <p className="security-caption">

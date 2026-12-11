@@ -5,7 +5,9 @@ import User from "../models/User.js";
 export const protect = async (req, res, next) => {
   try {
     const authHeader = req.headers.authorization;
-    const cookieToken = req.headers.cookie?.split(/;\s*/).find((part) => part.startsWith("cybertrace_session="))?.slice("cybertrace_session=".length);
+    const cookieToken =
+      req.headers.cookie?.split(/;\s*/).find((part) => part.startsWith("sentinelx_session="))?.slice("sentinelx_session=".length) ||
+      req.headers.cookie?.split(/;\s*/).find((part) => part.startsWith("cybertrace_session="))?.slice("cybertrace_session=".length);
     const isBearer = Boolean(authHeader?.startsWith("Bearer "));
     const token = isBearer ? authHeader.slice(7).trim() : cookieToken ? decodeURIComponent(cookieToken) : "";
     if (!token) {

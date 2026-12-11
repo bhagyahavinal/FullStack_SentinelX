@@ -1,23 +1,41 @@
 import { cert, getApps, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
+import { readFileSync } from "node:fs";
+import { isAbsolute, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const projectRoot = fileURLToPath(new URL("../../", import.meta.url));
+
+function loadServiceAccount() {
+  const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+  if (raw) return JSON.parse(raw);
+
+  const credentialPath = process.env.GOOGLE_APPLICATION_CREDENTIALS;
+  if (!credentialPath) return null;
+  const absolutePath = isAbsolute(credentialPath)
+    ? credentialPath
+    : resolve(projectRoot, credentialPath);
+  return JSON.parse(readFileSync(absolutePath, "utf8"));
+}
 
 function firebaseAuth() {
-  const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
-  if (!raw) return null;
   try {
-    const serviceAccount = JSON.parse(raw);
-    const app = getApps().find((item) => item.name === "cybertrace-auth") || initializeApp({ credential: cert(serviceAccount), projectId: serviceAccount.project_id }, "cybertrace-auth");
+    const serviceAccount = loadServiceAccount();
+    if (!serviceAccount) return null;
+    const app = getApps().find((item) => item.name === "sentinelx-auth")
+      || getApps().find((item) => item.name === "cybertrace-auth")
+      || initializeApp({ credential: cert(serviceAccount), projectId: serviceAccount.project_id }, "sentinelx-auth");
     return getAuth(app);
   } catch {
     return null;
   }
 }
 
-export const isFirebaseAdminConfigured = () => Boolean(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
+export const isFirebaseAdminConfigured = () => Boolean(process.env.FIREBASE_SERVICE_ACCOUNT_JSON || process.env.GOOGLE_APPLICATION_CREDENTIALS);
 export async function verifyFirebaseToken(idToken) {
   const auth = firebaseAuth();
   if (!auth) {
-    const error = new Error("Google Sign-In is not configured on the server.");
+    const error = new Error("Google Sign-In server setup is incomplete. Configure FIREBASE_SERVICE_ACCOUNT_JSON or GOOGLE_APPLICATION_CREDENTIALS in the project-root .env, then restart the backend.");
     error.status = 503;
     throw error;
   }

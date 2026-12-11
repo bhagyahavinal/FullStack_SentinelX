@@ -1,11 +1,12 @@
 
 import dotenv from "dotenv";
 import mongoose from "mongoose";
+import { fileURLToPath } from "node:url";
 import bcrypt from "bcryptjs";
 import connectDB from "./config/db.js";
 import User from "./models/User.js";
 
-dotenv.config();
+dotenv.config({ path: fileURLToPath(new URL("../.env", import.meta.url)) });
 
 const createAdmin = async () => {
   try {
@@ -21,14 +22,6 @@ const createAdmin = async () => {
 
     const email = process.env.ADMIN_EMAIL.toLowerCase().trim();
 
-    const existingAdmin = await User.findOne({ email });
-
-    if (existingAdmin) {
-      console.log("An account with this email already exists.");
-      console.log("No account changes were made.");
-      return;
-    }
-
     const password = process.env.ADMIN_PASSWORD;
 
     if (password.length < 12) {
@@ -36,6 +29,20 @@ const createAdmin = async () => {
     }
 
     const hashedPassword = await bcrypt.hash(password, 12);
+    const existingAccount = await User.findOne({ email });
+
+    if (existingAccount) {
+      if (existingAccount.authProvider === "google") {
+        throw new Error("This email belongs to a Google account. Use a separate email for the administrator account.");
+      }
+
+      existingAccount.role = "admin";
+      existingAccount.password = hashedPassword;
+      existingAccount.isActive = true;
+      await existingAccount.save();
+      console.log("Existing account promoted to administrator; password reset from ADMIN_PASSWORD.");
+      return;
+    }
 
     await User.create({
       name: process.env.ADMIN_NAME,
@@ -45,7 +52,7 @@ const createAdmin = async () => {
       isActive: true,
     });
 
-    console.log("CyberTrace AI admin created successfully!");
+    console.log("SentinelX administrator created successfully!");
   } catch (error) {
     console.error("Admin creation failed:", error);
     process.exitCode = 1;

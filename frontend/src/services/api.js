@@ -32,5 +32,5 @@ export async function downloadEvidence(path, token, filename) {
 }
 
 export async function downloadAcknowledgement(caseId, token) {
-  return downloadEvidence(`/incidents/${encodeURIComponent(caseId)}/acknowledgement`, token, `CyberTrace-${caseId}.pdf`);
+  return downloadEvidence(`/incidents/${encodeURIComponent(caseId)}/acknowledgement`, token, `SentinelX-${caseId}.pdf`);
 }

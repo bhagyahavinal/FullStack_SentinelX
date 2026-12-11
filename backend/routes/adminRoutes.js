@@ -10,7 +10,7 @@ import { protect, adminOnly } from "../middleware/authMiddleware.js";
 import { assessIncident } from "../services/geminiService.js";
 import { createRateLimit } from "../middleware/rateLimit.js";
 import { createAcknowledgement, createIncidentExport } from "../services/pdfService.js";
-import { sendStatusUpdateEmail } from "../services/emailService.js";
+import { sendStatusUpdateEmail, verifySmtpConnection, isSmtpConfigured } from "../services/emailService.js";
 
 const router = express.Router();
 router.use(protect, adminOnly);
@@ -18,7 +18,7 @@ const uploadDir = fileURLToPath(new URL("../uploads/", import.meta.url));
 
 router.get("/dashboard", async (_req, res) => {
   const [total, pending, investigating, resolved, closed, users, categories, statuses, recent, recentUsers, risks] = await Promise.all([
-    Incident.countDocuments(), Incident.countDocuments({ status: "Pending" }), Incident.countDocuments({ status: "Under Investigation" }), Incident.countDocuments({ status: "Resolved" }), Incident.countDocuments({ status: "Closed" }), User.countDocuments({ role: "user" }),
+    Incident.countDocuments(), Incident.countDocuments({ status: { $in: ["Submitted", "Pending Review", "Pending", "Under Review"] } }), Incident.countDocuments({ status: "Under Investigation" }), Incident.countDocuments({ status: "Resolved" }), Incident.countDocuments({ status: "Closed" }), User.countDocuments({ role: "user" }),
     Incident.aggregate([{ $group: { _id: "$incidentType", count: { $sum: 1 } } }, { $sort: { count: -1 } }]),
     Incident.aggregate([{ $group: { _id: "$status", count: { $sum: 1 } } }]),
     Incident.find().sort({ createdAt: -1 }).limit(8).select("caseId incidentType status severity createdAt victimName").lean(),
@@ -28,7 +28,22 @@ router.get("/dashboard", async (_req, res) => {
   return res.json({ success: true, stats: { total, pending, investigating, resolved, closed, users }, categories, statuses, recent, recentUsers, risks });
 });
 
-router.get("/settings", async (_req, res) => res.json({ success: true, settings: { databaseConnected: mongoose.connection.readyState === 1, geminiEnabled: Boolean(process.env.GEMINI_API_KEY), geminiModel: process.env.GEMINI_MODEL || "gemini-3.8-flash", maximumEvidenceSizeMB: 10, maximumFilesPerUpload: 5, allowedEvidenceTypes: ["application/pdf", "image/jpeg", "image/png", "text/plain"] } }));
+router.get("/settings", async (_req, res) => res.json({ success: true, settings: { databaseConnected: mongoose.connection.readyState === 1, geminiEnabled: Boolean(process.env.GEMINI_API_KEY), geminiModel: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite", smtpConfigured: isSmtpConfigured(), maximumEvidenceSizeMB: 10, maximumFilesPerUpload: 5, allowedEvidenceTypes: ["application/pdf", "image/jpeg", "image/png", "text/plain"] } }));
+
+router.post("/settings/smtp/verify", createRateLimit({ windowMs: 60_000, max: 3, message: "SMTP verification limit reached. Wait before trying again." }), async (_req, res) => {
+  const result = await verifySmtpConnection();
+  console.log(`SMTP: Admin verification request on PID ${process.pid} - ${result.success ? "READY" : "NOT READY"} - ${result.message}`);
+  return res.status(result.success ? 200 : 502).json(result);
+});
+
+router.post("/settings/gemini/test", createRateLimit({ windowMs: 60_000, max: 3, message: "Gemini test limit reached. Wait before trying again." }), async (_req, res) => {
+  try {
+    const assessment = await assessIncident({ incidentType: "Other", incidentDate: new Date(), description: "Synthetic integration check only; this is not a real incident report.", paymentMethod: "Other", financialLoss: 0, transactionId: "", evidence: [] });
+    return res.json({ success: true, model: assessment.model, message: "Gemini returned a valid assessment." });
+  } catch (error) {
+    return res.status(error.status || 502).json({ success: false, message: error.message || "Gemini verification failed." });
+  }
+});
 
 router.get("/analytics", async (_req, res) => {
   const [byCategory, byStatus, byMonth, loss] = await Promise.all([
@@ -47,15 +62,15 @@ router.get("/incidents/export", async (req, res) => {
     const filter = {};
     if (caseId) filter.caseId = caseId;
     if (req.query.status) {
-      if (!["Pending", "Under Investigation", "Resolved", "Closed"].includes(req.query.status)) return res.status(400).json({ success: false, message: "Invalid status filter." });
+      if (!["Submitted", "Pending Review", "Under Investigation", "Additional Information Required", "Escalated", "Resolved", "Closed", "Rejected", "Pending", "Under Review", "Evidence Required"].includes(req.query.status)) return res.status(400).json({ success: false, message: "Invalid status filter." });
       filter.status = req.query.status;
     }
     if (req.query.incidentType) {
-      if (!["UPI Fraud", "Banking Fraud", "Phishing", "Identity Theft", "Online Shopping Scam", "Social Media Fraud", "Cyber Harassment", "Other"].includes(req.query.incidentType)) return res.status(400).json({ success: false, message: "Invalid category filter." });
+      if (!["Online Financial Fraud", "UPI Fraud", "Account Hacking", "Cyberstalking", "Investment Scams", "Job Scams", "Malware", "Banking Fraud", "Phishing", "Identity Theft", "Online Shopping Scam", "Social Media Fraud", "Social Media Harassment", "Cyber Harassment", "Other"].includes(req.query.incidentType)) return res.status(400).json({ success: false, message: "Invalid category filter." });
       filter.incidentType = req.query.incidentType;
     }
     if (req.query.severity) {
-      if (!["Unassessed", "Low", "Medium", "High"].includes(req.query.severity)) return res.status(400).json({ success: false, message: "Invalid risk filter." });
+      if (!["Unassessed", "Low", "Medium", "High", "Critical"].includes(req.query.severity)) return res.status(400).json({ success: false, message: "Invalid risk filter." });
       filter.severity = req.query.severity;
     }
     const fromDate = req.query.fromDate ? new Date(`${req.query.fromDate}T00:00:00.000Z`) : null;
@@ -76,7 +91,7 @@ router.get("/incidents/export", async (req, res) => {
     const pdf = await createIncidentExport(incidents);
     res.set({
       "Content-Type": "application/pdf",
-      "Content-Disposition": `attachment; filename="CyberTrace-${caseId || (Object.keys(filter).length ? "filtered-incidents" : "complete-incident-report")}.pdf"`,
+      "Content-Disposition": `attachment; filename="SentinelX-${caseId || (Object.keys(filter).length ? "filtered-incidents" : "complete-incident-report")}.pdf"`,
       "Content-Length": pdf.length,
       "X-Content-Type-Options": "nosniff",
     });
@@ -160,7 +175,7 @@ router.post("/incidents/:caseId/notes", async (req, res) => {
   } catch (notificationError) {
     console.error("Investigation note notification failed:", notificationError.message);
   }
-  const emailStatus = await sendStatusUpdateEmail(incident, "An investigator added an update to your case. Sign in to review your case history.");
+  const emailStatus = await sendStatusUpdateEmail(incident, note, incident.status);
   return res.json({ success: true, emailStatus, notes: incident.investigationNotes });
 });
 
@@ -171,7 +186,7 @@ router.post("/incidents/:caseId/assess", createRateLimit({ windowMs: 60_000, max
   try {
     const assessment = await assessIncident(incident);
     incident.aiAssessment = assessment;
-    incident.severity = assessment.risk;
+    incident.severity = assessment.risk || "Unassessed";
     incident.aiAnalysisStatus = "complete";
     incident.aiInvestigations.push({ ...assessment, version: incident.aiInvestigations.length + 1, requestedBy: req.user._id, createdAt: assessment.assessedAt || new Date() });
     await incident.save();

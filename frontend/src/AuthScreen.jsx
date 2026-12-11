@@ -1,12 +1,14 @@
 import { useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { Shield, Eye, EyeOff, AlertCircle, LoaderCircle, ShieldCheck, Globe2 } from "lucide-react";
 import "./AuthScreen.css";
 import { apiRequest } from "./services/api";
 import { firebaseConfigured, googleSignIn } from "./services/firebase";
 
 export default function AuthScreen({ onAuthenticated }) {
+  const [searchParams] = useSearchParams();
   const [mode, setMode] = useState("login");
-  const [role, setRole] = useState("user");
+  const [role, setRole] = useState(() => searchParams.get("role") === "admin" ? "admin" : "user");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -67,8 +69,8 @@ export default function AuthScreen({ onAuthenticated }) {
 
   return <main className="auth-screen">
     <aside className="auth-hero-copy">
-      <p className="auth-eyebrow">CYBERTRACE SECURITY INTELLIGENCE</p>
-      <h2>Intelligence that protects the digital world.</h2>
+      <p className="auth-eyebrow">SENTINELX SECURITY INTELLIGENCE</p>
+      <h2>Investigate with clarity. Protect with confidence.</h2>
       <p>AI-assisted cybercrime triage, secure evidence handling, and clear case tracking in one workspace.</p>
       <button type="button" onClick={() => { setMode("register"); setError(""); setNotice(""); }}>Create a user account</button>
     </aside>
@@ -79,8 +81,9 @@ export default function AuthScreen({ onAuthenticated }) {
       <span className="auth-orbit-node node-two"><span /></span>
     </div>
     <section className="auth-card">
-      <div className="auth-brand"><span><Shield size={24} /></span><div><b>CyberTrace <em>AI</em></b><small>CYBERCRIME RESPONSE PLATFORM</small></div></div>
-      <div className="auth-heading"><p className="auth-eyebrow">{mode === "login" ? "SECURE WORKSPACE ACCESS" : "CREATE YOUR ACCOUNT"}</p><h1>{mode === "login" ? "Welcome back" : "Join CyberTrace AI"}</h1><p>{mode === "login" ? "Sign in to report incidents and track investigations." : "Create a personal account to report and follow your case."}</p></div>
+      <Link className="auth-back-home" to="/">← Back to home</Link>
+      <div className="auth-brand"><span><Shield size={24} /></span><div><b>Sentinel<em>X</em></b><small>AI-POWERED CYBERCRIME INTELLIGENCE</small></div></div>
+      <div className="auth-heading"><p className="auth-eyebrow">{mode === "login" ? "SECURE WORKSPACE ACCESS" : "CREATE YOUR ACCOUNT"}</p><h1>{mode === "login" ? "Welcome back" : "Join SentinelX"}</h1><p>{mode === "login" ? "Sign in to report incidents and track investigations." : "Create a personal account to report and follow your case."}</p></div>
       {mode === "login" && <div className="auth-role-picker" aria-label="Choose sign in workspace">
         <button type="button" className={role === "user" ? "selected" : ""} onClick={() => setRole("user")}>User login</button>
         <button type="button" className={role === "admin" ? "selected" : ""} onClick={() => setRole("admin")}>Admin login</button>
@@ -94,7 +97,7 @@ export default function AuthScreen({ onAuthenticated }) {
         <button className="auth-submit" disabled={loading}>{loading && <LoaderCircle size={17} className="auth-spinner" />}{loading ? "Please wait…" : mode === "login" ? "Sign in" : "Create account"}</button>
       </form>
       {mode === "login" && role === "user" && <div className="google-auth"><div className="auth-divider"><span>or</span></div><button type="button" className="google-signin" onClick={signInWithGoogle} disabled={loading || googleLoading || !firebaseConfigured}>{googleLoading && <LoaderCircle size={17} className="auth-spinner" />}Continue with Google</button>{!firebaseConfigured && <small>Google Sign-In is unavailable until Firebase frontend settings are configured.</small>}</div>}
-      <p className="auth-switch">{mode === "login" ? "New to CyberTrace AI?" : "Already have an account?"} <button type="button" onClick={() => { setMode(mode === "login" ? "register" : "login"); setError(""); setNotice(""); }}>{mode === "login" ? "Create an account" : "Sign in"}</button></p>
+      <p className="auth-switch">{mode === "login" ? "New to SentinelX?" : "Already have an account?"} <button type="button" onClick={() => { setMode(mode === "login" ? "register" : "login"); setError(""); setNotice(""); }}>{mode === "login" ? "Create an account" : "Sign in"}</button></p>
       <p className="auth-note">AI assessments support preliminary review and do not replace official investigations.</p>
     </section>
   </main>;

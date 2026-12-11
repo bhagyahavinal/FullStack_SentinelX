@@ -134,13 +134,20 @@ function IncidentReport({ token, onSubmitted }) {
                 required
               >
                 <option value="">Select category</option>
+                <option value="Online Financial Fraud">Online Financial Fraud</option>
                 <option value="UPI Fraud">UPI Fraud</option>
                 <option value="Banking Fraud">Banking Fraud</option>
                 <option value="Phishing">Phishing</option>
                 <option value="Identity Theft">Identity Theft</option>
+                <option value="Account Hacking">Account Hacking</option>
+                <option value="Cyberstalking">Cyberstalking</option>
+                <option value="Social Media Harassment">Social Media Harassment</option>
                 <option value="Online Shopping Scam">Online Shopping Scam</option>
                 <option value="Social Media Fraud">Social Media Fraud</option>
                 <option value="Cyber Harassment">Cyber Harassment</option>
+                <option value="Investment Scams">Investment Scams</option>
+                <option value="Job Scams">Job Scams</option>
+                <option value="Malware">Malware</option>
                 <option value="Other">Other</option>
               </select>
             </div>

@@ -1,7 +1,7 @@
 {
   "rewrites": [
-    { "source": "/api", "destination": "https://cybertrace-ai-api.onrender.com/api" },
-    { "source": "/api/:path*", "destination": "https://cybertrace-ai-api.onrender.com/api/:path*" },
+    { "source": "/api", "destination": "https://sentinelx-api.onrender.com/api" },
+    { "source": "/api/:path*", "destination": "https://sentinelx-api.onrender.com/api/:path*" },
     { "source": "/(.*)", "destination": "/" }
   ]
 }
