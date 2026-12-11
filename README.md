@@ -63,7 +63,7 @@ The server uses the official `@google/genai` package. Gemini receives only a tri
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Seed command inputs. Set only while running the one-time seed command; not required by the API server. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Optional outbound SMTP for registration, incident confirmation, status updates and consented acknowledgement PDF delivery. |
 | `EMAIL_USER`, `EMAIL_PASS`, `EMAIL_FROM` | Preferred Gmail service authentication. `EMAIL_PASS` is a Gmail App Password, with optional copied spaces removed automatically. |
-| `FIREBASE_SERVICE_ACCOUNT_JSON` or `GOOGLE_APPLICATION_CREDENTIALS` | Optional Firebase Admin service-account JSON string, or path to a private local key file (relative to the project root). Keep the key file ignored by Git and never put either value in Vite variables. |
+| `FIREBASE_SERVICE_ACCOUNT_JSON`, `FIREBASE_SERVICE_ACCOUNT_BASE64`, or `GOOGLE_APPLICATION_CREDENTIALS` | Optional Firebase Admin service-account JSON string, its Base64-encoded form, or path to a private local key file (relative to the project root). Keep credentials private and never put them in Vite variables. |
 
 ### Frontend
 
@@ -76,7 +76,7 @@ The JWT is stored in an `HttpOnly`, `SameSite` cookie and is never returned to f
 
 ## Optional Google sign-in
 
-Create a Firebase project, enable Google as an Authentication provider, register the web client, and add the frontend domain to Authorized domains. Put the Firebase web config values (`VITE_FIREBASE_*`) in the project-root `.env` (or Vercel environment settings). For local backend development, use `GOOGLE_APPLICATION_CREDENTIALS=backend/firebase-service-account.json` or `FIREBASE_SERVICE_ACCOUNT_JSON` in the root `.env`; store the private key in an ignored file or backend secret store, never Vite variables. Google-authenticated accounts are always standard users. Existing email accounts are not auto-linked; users must authenticate with the existing method. If either side is unconfigured, the normal email/password flow remains available.
+Create a Firebase project, enable Google as an Authentication provider, register the web client, and add the frontend domain to Authorized domains. Put the Firebase web config values (`VITE_FIREBASE_*`) in the project-root `.env` (or Vercel environment settings). For the backend, use `GOOGLE_APPLICATION_CREDENTIALS=backend/firebase-service-account.json`, `FIREBASE_SERVICE_ACCOUNT_JSON`, or `FIREBASE_SERVICE_ACCOUNT_BASE64`; store credentials in an ignored file or backend secret store, never Vite variables. Google-authenticated accounts are always standard users. Existing email accounts are not auto-linked; users must authenticate with the existing method. If either side is unconfigured, the normal email/password flow remains available.
 
 ## Complaint acknowledgement PDFs and email
 
@@ -120,7 +120,7 @@ The evidence disk requires a Render plan that supports persistent disks. Store g
 
 ### Frontend on Vercel
 
-Create a Vercel project with the `frontend` directory as the root, build command `npm run build`, and output directory `dist`. Set `VITE_API_URL=/api`. `frontend/vercel.json` proxies API requests through the same Vercel origin to `https://sentinelx-api.onrender.com`; change that rewrite if you rename the Render service. The same-origin proxy keeps the secure session cookie first-party. The final rewrite sends client routes to the SPA entry point.
+Create a Vercel project with the `frontend` directory as the root, build command `npm run build`, and output directory `dist`. Set `VITE_API_URL=/api`. `frontend/vercel.json` proxies API requests through the same Vercel origin to the Render API; update its destination if you rename the Render service. The same-origin proxy keeps the secure session cookie first-party. The final rewrite sends client routes to the SPA entry point.
 
 ### MongoDB Atlas
 

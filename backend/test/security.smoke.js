@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { app } from "../server.js";
 import { assessIncident, askCyberSafetyAssistant, minimizeNarrative } from "../services/geminiService.js";
 import { adminOnly } from "../middleware/authMiddleware.js";
+import { isFirebaseAdminConfigured } from "../services/firebaseAdmin.js";
 import { createAcknowledgement, createIncidentExport } from "../services/pdfService.js";
 import { readFile, unlink } from "node:fs/promises";
 
@@ -24,12 +25,30 @@ const checks = [
   ["invalid bearer tokens are rejected", async () => assert.equal((await fetch(`${baseUrl}/api/auth/profile`, { headers: { Authorization: "Bearer not-a-jwt" } })).status, 401)],
   ["Google login fails gracefully when Firebase is not configured", async () => {
     const previous = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+    const previousBase64 = process.env.FIREBASE_SERVICE_ACCOUNT_BASE64;
     const previousPath = process.env.GOOGLE_APPLICATION_CREDENTIALS;
     delete process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+    delete process.env.FIREBASE_SERVICE_ACCOUNT_BASE64;
     delete process.env.GOOGLE_APPLICATION_CREDENTIALS;
     try { const response = await fetch(`${baseUrl}/api/auth/firebase`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idToken: "firebase-id-token" }) }); assert.equal(response.status, 503); }
     finally {
       if (previous !== undefined) process.env.FIREBASE_SERVICE_ACCOUNT_JSON = previous;
+      if (previousBase64 !== undefined) process.env.FIREBASE_SERVICE_ACCOUNT_BASE64 = previousBase64;
+      if (previousPath !== undefined) process.env.GOOGLE_APPLICATION_CREDENTIALS = previousPath;
+    }
+  }],
+  ["Firebase Base64 service-account configuration is recognized", async () => {
+    const previousJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+    const previousBase64 = process.env.FIREBASE_SERVICE_ACCOUNT_BASE64;
+    const previousPath = process.env.GOOGLE_APPLICATION_CREDENTIALS;
+    delete process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+    delete process.env.GOOGLE_APPLICATION_CREDENTIALS;
+    process.env.FIREBASE_SERVICE_ACCOUNT_BASE64 = Buffer.from('{"type":"service_account"}').toString("base64");
+    try { assert.equal(isFirebaseAdminConfigured(), true); }
+    finally {
+      if (previousJson !== undefined) process.env.FIREBASE_SERVICE_ACCOUNT_JSON = previousJson;
+      if (previousBase64 === undefined) delete process.env.FIREBASE_SERVICE_ACCOUNT_BASE64;
+      else process.env.FIREBASE_SERVICE_ACCOUNT_BASE64 = previousBase64;
       if (previousPath !== undefined) process.env.GOOGLE_APPLICATION_CREDENTIALS = previousPath;
     }
   }],

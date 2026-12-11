@@ -3,7 +3,7 @@ services:
     name: sentinelx-api
     runtime: node
     rootDir: backend
-    buildCommand: npm ci
+    buildCommand: npm install
     startCommand: npm start
     healthCheckPath: /api/health
     disk:
